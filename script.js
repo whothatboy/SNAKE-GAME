@@ -26,8 +26,8 @@ const tamanho = 20;
 const velocidade = 150;
 const pontosPorComida = 10;
 
-const corCobra = "#39FF14";
-const corComida = "#FF4757";
+const corCobra = "#7ED67E";
+const corComida = "#FF6B7A";
 
 const chaveRecorde = "snakeRecorde";
 
@@ -118,11 +118,151 @@ function limparCanvas() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
 
+// ----------------------------------------
+// PIXEL ART (apenas visual)
+// ----------------------------------------
+
+// Cada sprite é uma grade de 10x10 "pixels".
+// Cada letra é uma cor da paleta e "." é transparente.
+const pixel = tamanho / 10;
+
+const paletaCobra = {
+    o: "#2F5D3A",   // contorno
+    g: corCobra,    // corpo
+    l: "#C2F5B4",   // brilho
+    d: "#56A85A",   // sombra
+    w: "#FFFFFF",   // olho
+    k: "#2B2233",   // pupila
+    p: "#FF9EB5"    // bochecha
+};
+
+// Segmentos alternados ganham um tom um pouco diferente (listrinhas).
+const paletaCobraListra = Object.assign({}, paletaCobra, {
+    g: "#9BE38F"
+});
+
+const paletaComida = {
+    o: "#7A2E3B",   // contorno
+    r: corComida,   // maçã
+    d: "#D94A5C",   // sombra
+    w: "#FFFFFF",   // brilho
+    k: "#2B2233",   // olhinhos
+    p: "#FFB3C1",   // bochecha
+    s: "#7A4A2A",   // cabinho
+    f: "#6CCB5F"    // folhinha
+};
+
+const spriteCorpo = [
+    "..oooooo..",
+    ".ollllggo.",
+    "olllggggdo",
+    "ollgggggdo",
+    "ogggggggdo",
+    "ogggggggdo",
+    "ogggggggdo",
+    "oggggggddo",
+    ".oddddddo.",
+    "..oooooo.."
+];
+
+// Cabeça olhando para a direita.
+const spriteCabecaDireita = [
+    "..oooooo..",
+    ".ollggggo.",
+    "ollgwwgggo",
+    "olggwkgpgo",
+    "oggggggggo",
+    "oggggggggo",
+    "ogggwkgpdo",
+    "ogggwwggdo",
+    ".oddddddo.",
+    "..oooooo.."
+];
+
+const spriteComida = [
+    "....s.ff..",
+    "....sff...",
+    ".oooosooo.",
+    "orrwrrrrro",
+    "orwrrrrrro",
+    "orrkrrkrro",
+    "orprrrrpdo",
+    ".orrrrrdo.",
+    "..orrddo..",
+    "...oooo..."
+];
+
+// Gira um sprite 90° no sentido horário.
+function girarSprite(sprite) {
+
+    const n = sprite.length;
+    const girado = [];
+
+    for (let y = 0; y < n; y++) {
+
+        let linha = "";
+
+        for (let x = 0; x < n; x++) {
+            linha += sprite[n - 1 - x][y];
+        }
+
+        girado.push(linha);
+    }
+
+    return girado;
+}
+
+const spriteCabecaBaixo = girarSprite(spriteCabecaDireita);
+const spriteCabecaEsquerda = girarSprite(spriteCabecaBaixo);
+const spriteCabecaCima = girarSprite(spriteCabecaEsquerda);
+
+function desenharSprite(sprite, x, y, paleta) {
+
+    const baseX = Math.round(x);
+    const baseY = Math.round(y);
+
+    sprite.forEach(function (linha, linhaY) {
+
+        for (let colunaX = 0; colunaX < linha.length; colunaX++) {
+
+            const cor = paleta[linha[colunaX]];
+
+            if (!cor) {
+                continue;
+            }
+
+            ctx.fillStyle = cor;
+
+            ctx.fillRect(
+                baseX + colunaX * pixel,
+                baseY + linhaY * pixel,
+                pixel,
+                pixel
+            );
+        }
+    });
+}
+
+// Escolhe a cabeça olhando para onde a cobra está indo.
+function spriteDaCabeca() {
+
+    const cabeca = cobra[0];
+    const pescoco = cobra[1];
+
+    if (!pescoco) {
+        return spriteCabecaEsquerda;
+    }
+
+    if (cabeca.x > pescoco.x) return spriteCabecaDireita;
+    if (cabeca.x < pescoco.x) return spriteCabecaEsquerda;
+    if (cabeca.y > pescoco.y) return spriteCabecaBaixo;
+
+    return spriteCabecaCima;
+}
+
 function desenharCobra(progresso = 1) {
 
-    ctx.fillStyle = corCobra;
-
-    cobra.forEach(function (segmento, indice) {
+    const posicoes = cobra.map(function (segmento, indice) {
 
         // Um novo segmento nasce na posição da cauda anterior.
         const anterior = cobraAnterior[indice] ||
@@ -136,20 +276,33 @@ function desenharCobra(progresso = 1) {
         const y = anterior.y +
             (segmento.y - anterior.y) * progresso;
 
-        ctx.fillRect(x, y, tamanho, tamanho);
+        return { x: x, y: y };
     });
+
+    // Desenha da cauda para a cabeça, assim a cabeça fica por cima.
+    for (let indice = posicoes.length - 1; indice >= 0; indice--) {
+
+        const posicao = posicoes[indice];
+
+        if (indice === 0) {
+
+            desenharSprite(spriteDaCabeca(), posicao.x, posicao.y, paletaCobra);
+
+        } else {
+
+            desenharSprite(
+                spriteCorpo,
+                posicao.x,
+                posicao.y,
+                indice % 2 === 0 ? paletaCobra : paletaCobraListra
+            );
+        }
+    }
 }
 
 function desenharComida() {
 
-    ctx.fillStyle = corComida;
-
-    ctx.fillRect(
-        comida.x,
-        comida.y,
-        tamanho,
-        tamanho
-    );
+    desenharSprite(spriteComida, comida.x, comida.y, paletaComida);
 }
 
 function desenharTabuleiro(progresso = 1) {
